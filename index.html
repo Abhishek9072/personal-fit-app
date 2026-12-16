@@ -265,7 +265,7 @@ nav a.cur{background:var(--grad);color:var(--on-accent);box-shadow:0 8px 16px -8
   <div class="card">
    <h2>Developer</h2>
    <div class="dev"><div class="avatar" aria-hidden="true">A</div><div><strong style="font:700 1.2rem var(--hd)">Abhishek</strong><div class="muted">Designer and developer</div></div></div>
-   <p class="bio">Hi, I’m Abhishek. I built Personal Fit to make staying fit simple, colourful and fun. Log your workouts, watch your progress and get a diet plan that fits your budget. Follow me on Instagram for updates.</p>
+   <p class="bio">Hi, I’m Abhishek. I built Personal Fit to make staying fit simple and fun.</p>
    <a class="insta" href="https://instagram.com/i.amabhi_" target="_blank" rel="noopener noreferrer" aria-label="Instagram: i.amabhi_"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>i.amabhi_</a>
   </div>
  </section>
@@ -505,7 +505,7 @@ async function makeDiet(){
  if(dGoal==='loss'&&(b<18.5||p.age<18)){err.textContent=p.age<18?'Weight-loss plans aren’t offered under 18. Please talk to a doctor or dietitian.':'Your BMI is in the underweight range, so a weight-loss plan isn’t recommended. Choose weight gain or muscle gain.';return;}
  btn.disabled=true;btn.textContent='Analysing…';var LF=showLift('Building your plan…','Lifting the numbers, one rep at a time');
  try{
-  var res=await fetch('/.netlify/functions/diet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({age:p.age,height:p.height,weight:w,goal:dGoal,pref:pref,budget:budget,currency:cur})});
+  var res=await fetch('/api/diet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({age:p.age,height:p.height,weight:w,goal:dGoal,pref:pref,budget:budget,currency:cur})});
   var pl=await res.json().catch(function(){return{};});
   if(!res.ok)throw {code:res.status===429?'rate_limited':'server',message:pl.error};
   pl.meta={goal:dGoal,budget:budget,cur:cur,date:TODAY};
