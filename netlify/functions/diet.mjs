@@ -81,39 +81,59 @@ export default async (req) => {
     'Reply with only JSON in exactly this shape: ' + shape
   ].join('\n');
 
-  // Try GEMINI_MODEL first, then fall back to other models if one is not available for this key.
-  const models = [process.env.GEMINI_MODEL, 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'].filter(Boolean);
-  let res = null;
+  // Try GEMINI_MODEL first, then other models. Move on if a model is missing or its reply cannot be read.
+  const models = [process.env.GEMINI_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen'].filter(Boolean);
+  let lastError = 'The AI service returned an error. Try again.';
+
   for (const model of models) {
+    let res;
     try {
       res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 4000, temperature: 0.6 }
+          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8000, temperature: 0.6 }
         })
       });
     } catch (e) {
-      return reply(502, { error: 'Could not reach the AI service. Try again.' });
+      lastError = 'Could not reach the AI service. Try again.';
+      continue;
     }
-    if (res.ok || (res.status !== 404 && res.status !== 400)) break;
+
+    if (res.status === 429) return reply(429, { error: 'Free limit reached. Wait a minute and try again.' });
+    if (res.status === 401 || res.status === 403) {
+      return reply(502, { error: 'The API key is not working. Check GEMINI_API_KEY in Netlify.' });
+    }
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const e = await res.json();
+        detail = (e.error && e.error.message) ? String(e.error.message).slice(0, 140) : '';
+      } catch (x) {}
+      console.log('Gemini error', model, res.status, detail);
+      lastError = 'AI error (' + model + ', HTTP ' + res.status + '): ' + detail;
+      continue;
+    }
+
+    let reason = '';
+    let text = '';
+    try {
+      const data = await res.json();
+      const cand = data.candidates && data.candidates[0];
+      reason = (cand && cand.finishReason) || (data.promptFeedback && data.promptFeedback.blockReason) || '';
+      const parts = (cand && cand.content && cand.content.parts) || [];
+      text = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('');
+      text = text.split(String.fromCharCode(96, 96, 96)).join('');
+      const plan = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+      if (!Array.isArray(plan.meals) || plan.meals.length === 0) throw new Error('bad shape');
+      return reply(200, plan);
+    } catch (e) {
+      console.log('Could not read plan', model, reason, text.slice(0, 300));
+      lastError = 'Could not read the plan (' + model + ', ' + (reason || 'no reason') + '). Try again.';
+      continue;
+    }
   }
 
-  if (res.status === 429) return reply(429, { error: 'Free limit reached. Wait a minute and try again.' });
-  if (res.status === 400 || res.status === 403) return reply(502, { error: 'The API key is not working. Check GEMINI_API_KEY in Netlify.' });
-  if (!res.ok) return reply(502, { error: 'The AI service returned an error. Try again.' });
-
-  try {
-    const data = await res.json();
-    const cand = data.candidates && data.candidates[0];
-    const parts = (cand && cand.content && cand.content.parts) || [];
-    let text = parts.map(function (p) { return p.text || ''; }).join('');
-    text = text.split(String.fromCharCode(96, 96, 96)).join('');
-    const plan = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
-    if (!Array.isArray(plan.meals)) throw new Error('bad shape');
-    return reply(200, plan);
-  } catch (e) {
-    return reply(502, { error: 'Could not read the plan. Try again.' });
-  }
+  return reply(502, { error: lastError });
 };
