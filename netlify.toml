@@ -3,3 +3,8 @@
 
 [functions]
   directory = "netlify/functions"
+
+[[redirects]]
+  from = "/api/diet"
+  to = "/.netlify/functions/diet"
+  status = 200
